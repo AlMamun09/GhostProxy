@@ -147,3 +147,57 @@ body {
   border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: 8px;
 }
+
+/* --- Mobile Responsiveness --- */
+@media (max-width: 600px) {
+  .container {
+    padding: 1rem;
+  }
+
+  .title {
+    font-size: 3.2rem;
+    letter-spacing: -1px;
+  }
+  
+  .subtitle {
+    font-size: 1.1rem;
+  }
+
+  .search-form {
+    flex-direction: column;
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    padding: 0;
+    gap: 0.8rem;
+  }
+  
+  .search-form:focus-within {
+    transform: none;
+    box-shadow: none;
+    border-color: transparent;
+  }
+
+  .url-input {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    padding: 1.2rem;
+    width: 100%;
+    box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.2);
+    transition: all 0.3s ease;
+  }
+  
+  .url-input:focus {
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37), 0 0 20px var(--accent-glow);
+    border-color: rgba(59, 130, 246, 0.5);
+  }
+
+  .submit-btn {
+    width: 100%;
+    padding: 1.2rem;
+    border-radius: 12px;
+  }
+}
