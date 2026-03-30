@@ -138,6 +138,99 @@ async function handleProxy(request: NextRequest) {
         }
       });
 
+      // Handle meta-redirects (crucial for sites that burst proxies using HTML redirects)
+      $('meta[http-equiv="refresh"]').each((_, el) => {
+        const content = $(el).attr('content');
+        if (content && /url=/i.test(content)) {
+          const split = content.split(/url=/i);
+          if (split.length > 1) {
+            $(el).attr('content', `${split[0]}url=${rewriteUrl(split[1])}`);
+          }
+        }
+      });
+
+      // Inject Client-Side API Interception Script for SPAs (like YouTube)
+      const injectionScript = `
+        (function() {
+          const proxyBase = '/api/proxy?url=';
+          const targetOrigin = '${targetUrl.origin}';
+          const currentUrl = '${targetUrl.href}';
+
+          function patchUrl(url) {
+            if (!url || typeof url !== 'string') return url;
+            if (url.startsWith('data:') || url.startsWith('mailto:') || url.startsWith('blob:') || url.startsWith('javascript:')) return url;
+            try {
+              const absoluteUrl = new URL(url, currentUrl).href;
+              // Avoid double proxying
+              if (absoluteUrl.includes(window.location.origin + '/api/proxy')) return url;
+              return proxyBase + encodeURIComponent(absoluteUrl);
+            } catch (e) {
+              return url;
+            }
+          }
+
+          // Hook native Fetch API
+          const originalFetch = window.fetch;
+          window.fetch = async function(...args) {
+            let requestUrl = args[0];
+            if (typeof requestUrl === 'string' || requestUrl instanceof URL) {
+              args[0] = patchUrl(requestUrl.toString());
+            } else if (requestUrl instanceof Request) {
+               // Clone and rewrite the Request object
+               args[0] = new Request(patchUrl(requestUrl.url), requestUrl);
+            }
+            return originalFetch.apply(this, args);
+          };
+
+          // Hook XMLHttpRequest
+          const originalOpen = XMLHttpRequest.prototype.open;
+          XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+            if (typeof url === 'string') {
+               url = patchUrl(url);
+            }
+            return originalOpen.call(this, method, url, ...rest);
+          };
+
+          // Hook History API to prevent escaping via pushState/replaceState
+          const originalPushState = history.pushState;
+          history.pushState = function(state, title, url) {
+            if (url) url = patchUrl(url);
+            return originalPushState.call(this, state, title, url);
+          };
+
+          const originalReplaceState = history.replaceState;
+          history.replaceState = function(state, title, url) {
+            if (url) url = patchUrl(url);
+            return originalReplaceState.call(this, state, title, url);
+          };
+
+          // Aggressive document.createElement proxying for dynamically loaded scripts/imgs
+          const originalCreateElement = document.createElement;
+          document.createElement = function(tagName) {
+            const elm = originalCreateElement.call(document, tagName);
+            if (tagName.toLowerCase() === 'script' || tagName.toLowerCase() === 'img') {
+                return new Proxy(elm, {
+                  set: function(target, property, value) {
+                    if (property === 'src' && typeof value === 'string') {
+                       value = patchUrl(value);
+                    }
+                    target[property] = value;
+                    return true;
+                  }
+                });
+            }
+            return elm;
+          };
+          
+          Object.defineProperty(window, 'targetLocation', {
+              get: function() { return currentUrl; }
+          });
+          
+        })();
+      `;
+
+      $('<script>').text(injectionScript).prependTo('head');
+
       return new NextResponse($.html(), {
         status: response.status,
         headers: newHeaders,
